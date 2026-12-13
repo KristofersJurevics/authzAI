@@ -18,7 +18,7 @@ from agentic_auth.schemas.manifest import AgentManifest
 from agentic_auth.services import catalog_service
 from agentic_auth.services.dag_compiler import DagCompiler
 from agentic_auth.services.discovery import DiscoveryClient
-from agentic_auth.services.reconciler import ReconcilerService
+from agentic_auth.services.reconciler import ReconcileOutcome, ReconcilerService
 
 
 @dataclass
@@ -32,6 +32,17 @@ class ProcessOutcome:
     discovery_ok: bool
     diff: list[dict]
     http_status: int  # 201 | 409 | 422
+
+
+@dataclass
+class CheckOutcome:
+    """A manifest checked as if it were submitted, with nothing stored (``dry_run``)."""
+
+    agent_name: str
+    registered: bool  # whether an agent with this name exists yet
+    status: str  # reconciled | needs_review | rejected: what a submission would record
+    discovery_ok: bool
+    diff: list[dict]
 
 
 class ManifestService:
@@ -101,6 +112,45 @@ class ManifestService:
             session, redis, agent.id, agent_name, manifest, attested_by, override
         )
 
+    async def check_manifest(
+        self,
+        session: AsyncSession,
+        *,
+        agent_name: str,
+        manifest: AgentManifest,
+        override: OverrideDecl | None,
+    ) -> CheckOutcome:
+        """What ``submit_manifest`` would decide, without storing or compiling anything.
+
+        Runs the same validation and the same discovery and reconciliation. The name need
+        not be registered yet, so a first manifest can be checked before its agent exists.
+        """
+        if manifest.metadata.agent != agent_name:
+            raise ManifestValidationError(
+                "manifest.metadata.agent must match the target agent",
+                {"fields": [{"loc": ["manifest", "metadata", "agent"], "msg": "name mismatch"}]},
+            )
+        _ensure_create_form(manifest)
+        outcome, status, _ = await self._verdict(manifest, override)
+        agent = await agents_repo.get_by_name(session, agent_name)
+        return CheckOutcome(
+            agent_name=agent_name,
+            registered=agent is not None,
+            status=status,
+            discovery_ok=outcome.discovery_ok,
+            diff=[d.model_dump(mode="json") for d in outcome.diff],
+        )
+
+    async def _verdict(
+        self, manifest: AgentManifest, override: OverrideDecl | None
+    ) -> tuple[ReconcileOutcome, str, str | None]:
+        """Discover, reconcile, and apply an override: ``(outcome, status, override_reason)``."""
+        discovered = await self._discovery.discover(self._reconciler.authorities(manifest))
+        outcome = self._reconciler.reconcile(manifest, discovered)
+        if outcome.status == "needs_review" and override is not None:
+            return outcome, "reconciled", override.validated_reason()
+        return outcome, outcome.status, None
+
     async def _process(
         self,
         session: AsyncSession,
@@ -111,29 +161,9 @@ class ManifestService:
         attested_by: str,
         override: OverrideDecl | None,
     ) -> ProcessOutcome:
-        try:
-            manifest.ensure_create_form()
-        except ValueError as exc:
-            raise ManifestValidationError(
-                str(exc),
-                {"fields": [{"loc": ["manifest", "metadata", "version"], "msg": str(exc)}]},
-            ) from exc
-
-        discovered = await self._discovery.discover(self._reconciler.authorities(manifest))
-        outcome = self._reconciler.reconcile(manifest, discovered)
-
-        status = outcome.status
-        override_reason: str | None = None
-        http_status = 201
-
-        if status == "rejected":
-            http_status = 422
-        elif status == "needs_review":
-            if override is not None:
-                override_reason = override.validated_reason()
-                status = "reconciled"
-            else:
-                http_status = 409
+        _ensure_create_form(manifest)
+        outcome, status, override_reason = await self._verdict(manifest, override)
+        http_status = {"rejected": 422, "needs_review": 409}.get(status, 201)
 
         manifest_row = await manifests_repo.append_version(
             session,
@@ -181,3 +211,13 @@ class ManifestService:
                 session, scope=scope, dag=cs.to_dag(), source_manifest_ids=source_ids
             )
             await catalog_service.warm(redis, scope, row.version, row.dag)
+
+
+def _ensure_create_form(manifest: AgentManifest) -> None:
+    try:
+        manifest.ensure_create_form()
+    except ValueError as exc:
+        raise ManifestValidationError(
+            str(exc),
+            {"fields": [{"loc": ["manifest", "metadata", "version"], "msg": str(exc)}]},
+        ) from exc

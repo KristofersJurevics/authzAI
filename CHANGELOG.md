@@ -6,6 +6,32 @@ versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Check a manifest without storing it.** `POST /v1/manifests?dry_run=true` runs the same
+  validation, capability discovery and reconciliation as a submission, then stops: no
+  version, no reconciliation report, no recompile. It answers `200` with
+  `{agent, registered, version: null, status, discovery_ok, diff, dry_run: true}` for every
+  verdict, `rejected` included, so a pipeline or an editor can show the diff before anyone
+  submits. An invalid document is still `422 validation_error`. The agent name need not be
+  registered yet (`registered` says whether it is), so a first manifest can be checked
+  before `POST /v1/agents`. Pass `override` to see the verdict an override would give when
+  discovery is unavailable. Admin token, as for a submission. SDK:
+  `admin.check_manifest(agent, manifest, override_reason=None)`, returning a
+  `ManifestCheck` with `.accepted`.
+
+### Fixed
+
+- **Telemetry turned itself off on OpenTelemetry 1.46.** OpenTelemetry Python 1.46 took
+  `LoggingHandler` out of the SDK (into `opentelemetry-instrumentation-logging`) and moved
+  the logs SDK from `opentelemetry.sdk._logs` to `opentelemetry.sdk.logs`. A fresh install of
+  the `otel` extra picked up 1.46, the log bridge failed to import, and setup's fail-open
+  path switched all telemetry off, traces included, with only a "telemetry setup failed"
+  warning. The control plane kept serving. The log bridge now loads from whichever layout
+  is installed, and the `otel` extra installs 1.46 or later with the logging
+  instrumentation package. If you installed 0.5.0 with an OTLP endpoint set, upgrade, or
+  pin `opentelemetry-sdk<1.46` until you do.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added
