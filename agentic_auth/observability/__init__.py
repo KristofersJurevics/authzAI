@@ -233,9 +233,13 @@ def _install_log_bridge(cfg: ObservabilityConfig) -> Any:
         return None
 
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.resources import Resource
+
+    from agentic_auth.observability._otel_logs import (
+        BatchLogRecordProcessor,
+        LoggerProvider,
+        LoggingHandler,
+    )
 
     provider = LoggerProvider(
         resource=Resource.create({"service.name": f"agentic-auth-{cfg.service_name}"})

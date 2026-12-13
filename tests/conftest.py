@@ -598,15 +598,19 @@ def telemetry(metrics_registry):
     import logging
     from types import SimpleNamespace
 
-    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-    from opentelemetry.sdk._logs.export import InMemoryLogExporter, SimpleLogRecordProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     from agentic_auth import observability
+    from agentic_auth.observability._otel_logs import (
+        InMemoryLogRecordExporter,
+        LoggerProvider,
+        LoggingHandler,
+        SimpleLogRecordProcessor,
+    )
     from agentic_auth.observability.config import ObservabilityConfig
 
     span_exporter = InMemorySpanExporter()
-    log_exporter = InMemoryLogExporter()
+    log_exporter = InMemoryLogRecordExporter()
     handlers: list[logging.Handler] = []
 
     def _enable(**overrides):
