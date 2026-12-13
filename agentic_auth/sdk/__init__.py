@@ -56,6 +56,7 @@ from agentic_auth.sdk.planes import (
     AgentRegistration,
     AuditPlane,
     IdentityPlane,
+    ManifestCheck,
     ManifestSubmission,
 )
 from agentic_auth.sdk.provenance import LabeledResult, Provenance, SourceClassifier
@@ -97,6 +98,7 @@ __all__ = [
     "AuditPlane",
     "IdentityPlane",
     "AgentRegistration",
+    "ManifestCheck",
     "ManifestSubmission",
     # -- provenance ------------------------------------------------------------
     "LabeledResult",

@@ -1525,6 +1525,58 @@
         "title": "Jwks",
         "type": "object"
       },
+      "ManifestCheck": {
+        "description": "``POST /v1/manifests?dry_run=true``: what a submission would decide. Nothing stored.\n\nEvery verdict answers 200, a ``rejected`` one included: the check ran and this is its\nresult. ``version`` is always null because no version was created.",
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "diff": {
+            "items": {
+              "$ref": "#/components/schemas/DiffEntry"
+            },
+            "title": "Diff",
+            "type": "array"
+          },
+          "discovery_ok": {
+            "title": "Discovery Ok",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "const": true,
+            "default": true,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "registered": {
+            "title": "Registered",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "reconciled",
+              "needs_review",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "null"
+          }
+        },
+        "required": [
+          "agent",
+          "registered",
+          "status",
+          "discovery_ok",
+          "diff"
+        ],
+        "title": "ManifestCheck",
+        "type": "object"
+      },
       "ManifestCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6118,6 +6170,18 @@
         "operationId": "submit_manifest_v1_manifests_post",
         "parameters": [
           {
+            "description": "Validate and reconcile only. Stores no version and compiles nothing, and accepts an agent name that is not registered yet. Answers 200 for every verdict.",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Validate and reconcile only. Stores no version and compiles nothing, and accepts an agent name that is not registered yet. Answers 200 for every verdict.",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -6148,10 +6212,15 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ManifestCheck"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Dry run: the verdict, nothing stored"
+          },
+          "201": {
+            "description": "A new manifest version was stored"
           },
           "422": {
             "content": {

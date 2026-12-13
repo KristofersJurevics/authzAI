@@ -143,6 +143,27 @@ class ManifestSubmission:
     status: str
 
 
+@dataclass(frozen=True)
+class ManifestCheck:
+    """What ``check_manifest`` returns: the verdict a submission would get. Nothing stored.
+
+    ``status`` is ``reconciled``, ``needs_review`` or ``rejected``; ``diff`` holds the
+    reconciliation entries, each with a ``remedy``. ``registered`` says whether an agent
+    with this name exists yet.
+    """
+
+    agent: str
+    registered: bool
+    status: str
+    discovery_ok: bool
+    diff: list[dict[str, Any]]
+
+    @property
+    def accepted(self) -> bool:
+        """Whether submitting it now would store a reconciled version."""
+        return self.status == "reconciled"
+
+
 class AdminPlane:
     """Registration, manifest versions, compiled catalogs, reconciliation reports.
 
@@ -246,6 +267,38 @@ class AdminPlane:
         )
         return ManifestSubmission(
             agent=created["agent"], version=created["version"], status=created["status"]
+        )
+
+    async def check_manifest(
+        self,
+        agent: str,
+        manifest: dict[str, Any],
+        *,
+        override_reason: str | None = None,
+    ) -> ManifestCheck:
+        """Validate and reconcile a manifest as ``submit_manifest`` would, storing nothing.
+
+        A ``rejected`` verdict is returned, not raised: the check succeeded and that is its
+        result. An invalid document still raises (422). ``agent`` need not be registered
+        yet, so a first manifest can be checked before ``register_agent``.
+        """
+        body: dict[str, Any] = {"agent": agent, "manifest": manifest}
+        if override_reason is not None:
+            body["override"] = {"reason": override_reason}
+        out = await self._t.json(
+            "POST",
+            "/v1/manifests",
+            token=self._token,
+            json=body,
+            params={"dry_run": "true"},
+            expect=(200,),
+        )
+        return ManifestCheck(
+            agent=out["agent"],
+            registered=out["registered"],
+            status=out["status"],
+            discovery_ok=out["discovery_ok"],
+            diff=out["diff"],
         )
 
     # -- reads -----------------------------------------------------------------
