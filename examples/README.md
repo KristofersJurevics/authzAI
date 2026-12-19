@@ -3,6 +3,8 @@
 | Directory | What it is |
 |---|---|
 | `e2e-notebook/` | **Start here.** One notebook that walks the whole product from a customer's side — register, enroll, consent, delegate, call a privileged tool, get injected, audit it, gate CI, revoke, survive an outage — using only the SDK. Runs against `docker compose up -d` and nothing else. |
+| [`embedded/`](embedded/README.md) | Development and testing quickstart for an in-process control plane, using `authzai[embedded]` with no external services. |
+| [`mcp-oauth/`](mcp-oauth/README.md) | Local OAuth demo of a standard MCP client calling a tool through the connector proxy with a built-in test identity provider and the `.[server]` extra. |
 | `phase4-e2e/` | The same Phase 4 ground, driven from the shell against a real uvicorn process: separate scripts per concern, for poking at one thing at a time. |
 | `drift-fixture/` | Manifests and recorded traces used by the drift-check tests and `agentic-auth drift check`. |
 | `kb-search-agent.{yaml,json}` | Single example manifests (below). |
